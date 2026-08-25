@@ -15,6 +15,7 @@ const state = {
   catalog: [],
   scenarioId: "balanced",
   scenario: null,
+  greedySolution: null,
   solution: null,
   breakdown: null,
   drawGeneration: 0,
@@ -46,10 +47,18 @@ const els = {
   routes: document.getElementById("route-list"),
   orphanList: document.getElementById("orphan-list"),
   legend: document.getElementById("legend"),
+  comparePanel: document.getElementById("compare-panel"),
+  compareGreedy: document.getElementById("compare-greedy"),
+  compareOpt: document.getElementById("compare-opt"),
+  compareDelta: document.getElementById("compare-delta"),
+  mapCompare: document.getElementById("map-compare"),
+  mapCompareDelta: document.getElementById("map-compare-delta"),
+  mapCompareKm: document.getElementById("map-compare-km"),
 };
 
-function setStatus(text) {
+function setStatus(text, isResult = false) {
   els.status.textContent = text;
+  els.status.classList.toggle("is-result", isResult);
 }
 
 function vehicleColor(id) {
@@ -119,11 +128,32 @@ function infeasibleInfo(stopId) {
   return state.breakdown?.infeasible?.find((item) => item.stopId === stopId) || null;
 }
 
-function polylineStyle(vehicleId) {
+function routeSequence(route) {
+  return route.stops.map((stop) => stop.id).join(">");
+}
+
+function routeWasImproved(greedyRoute, optRoutes) {
+  const opt = optRoutes.find((route) => route.vehicleId === greedyRoute.vehicleId);
+  if (!opt) {
+    return true;
+  }
+  return routeSequence(greedyRoute) !== routeSequence(opt);
+}
+
+function polylineStyle(vehicleId, kind) {
+  if (kind === "greedy") {
+    return {
+      color: vehicleColor(vehicleId),
+      weight: 3,
+      opacity: 0.5,
+      dashArray: "8 9",
+      lineJoin: "round",
+    };
+  }
   return {
     color: vehicleColor(vehicleId),
-    weight: 4,
-    opacity: 0.85,
+    weight: 6,
+    opacity: 0.95,
     lineJoin: "round",
   };
 }
@@ -215,13 +245,30 @@ async function drawScenario() {
     return;
   }
 
+  const showGreedyOverlay = Boolean(state.greedySolution) && !state.breakdown;
   const activeRoutes = state.solution.routes.filter((route) => route.stops.length > 0);
-  const geometries = await Promise.all(
-    activeRoutes.map((route) => latLngsForRoute(depot, route))
-  );
+  const greedyRoutes = showGreedyOverlay
+    ? state.greedySolution.routes.filter(
+        (route) => route.stops.length > 0 && routeWasImproved(route, activeRoutes)
+      )
+    : [];
+
+  const [greedyGeometries, geometries] = await Promise.all([
+    Promise.all(greedyRoutes.map((route) => latLngsForRoute(depot, route))),
+    Promise.all(activeRoutes.map((route) => latLngsForRoute(depot, route))),
+  ]);
 
   if (drawId !== state.drawGeneration) {
     return;
+  }
+
+  for (let i = 0; i < greedyRoutes.length; i++) {
+    const route = greedyRoutes[i];
+    const latlngs = greedyGeometries[i];
+    if (!route || !latlngs) {
+      continue;
+    }
+    L.polyline(latlngs, polylineStyle(route.vehicleId, "greedy")).addTo(overlay);
   }
 
   for (let i = 0; i < activeRoutes.length; i++) {
@@ -230,7 +277,7 @@ async function drawScenario() {
     if (!route || !latlngs) {
       continue;
     }
-    L.polyline(latlngs, polylineStyle(route.vehicleId)).addTo(overlay);
+    L.polyline(latlngs, polylineStyle(route.vehicleId, "opt")).addTo(overlay);
   }
 }
 
@@ -246,13 +293,48 @@ function renderLegend() {
     );
   }
   rows.push(`<li><span style="color:#dc2626">●</span> Infactible</li>`);
+  if (state.greedySolution && !state.breakdown) {
+    rows.push(`<li><span class="legend-line legend-line-dashed"></span> Greedy (inicial)</li>`);
+    rows.push(`<li><span class="legend-line legend-line-solid"></span> 2-opt (optimizado)</li>`);
+  }
   els.legend.innerHTML = rows.join("");
+}
+
+function renderCompare() {
+  const greedyKm = state.greedySolution?.totalDistanceKm;
+  const optKm = state.solution?.totalDistanceKm;
+  const show = greedyKm != null && optKm != null && !state.breakdown;
+
+  els.comparePanel.hidden = !show;
+  els.mapCompare.hidden = !show;
+
+  if (!show) {
+    return;
+  }
+
+  const saved = greedyKm - optKm;
+  const pct = greedyKm > 0 ? (saved / greedyKm) * 100 : 0;
+
+  els.compareGreedy.textContent = greedyKm.toFixed(1);
+  els.compareOpt.textContent = optKm.toFixed(1);
+  els.mapCompareKm.textContent = `${greedyKm.toFixed(1)} → ${optKm.toFixed(1)} km`;
+
+  if (saved > 0.05) {
+    els.compareDelta.textContent = `−${saved.toFixed(1)} km  (−${pct.toFixed(1)}%)`;
+    els.compareDelta.classList.remove("is-flat");
+    els.mapCompareDelta.textContent = `−${saved.toFixed(1)} km`;
+  } else {
+    els.compareDelta.textContent = "Sin recorte medible (misma distancia)";
+    els.compareDelta.classList.add("is-flat");
+    els.mapCompareDelta.textContent = "≈ 0 km";
+  }
 }
 
 function renderMetrics() {
   const solution = state.solution;
   const infeasible = state.breakdown?.infeasible || [];
   const unassigned = solution?.unassignedStops || [];
+  renderCompare();
 
   els.km.textContent = solution ? solution.totalDistanceKm.toFixed(1) : "—";
   els.vehicles.textContent = solution
@@ -270,14 +352,22 @@ function renderMetrics() {
       .map((route) => {
         const vehicle = state.scenario?.vehicles?.find((item) => item.id === route.vehicleId);
         const name = vehicle ? vehicle.name : route.vehicleId;
+        const greedyRoute = state.greedySolution?.routes.find(
+          (item) => item.vehicleId === route.vehicleId
+        );
+        const showDelta =
+          !state.breakdown && greedyRoute && greedyRoute.totalDistanceKm - route.totalDistanceKm > 0.05;
+        const kmLabel = showDelta
+          ? `<span class="font-mono text-[11px] text-emerald-300">${greedyRoute.totalDistanceKm.toFixed(1)} → ${route.totalDistanceKm.toFixed(1)} km</span>`
+          : `<span class="font-mono text-[11px] text-slate-400">${route.totalDistanceKm.toFixed(1)} km</span>`;
         return `
-          <div class="rounded-lg border border-white/10 bg-ink-800 px-3 py-2">
+          <div class="rounded-lg border ${showDelta ? "border-emerald-500/30" : "border-white/10"} bg-ink-800 px-3 py-2">
             <div class="flex items-center justify-between gap-2">
               <span class="flex items-center gap-2 text-sm font-medium">
                 <span class="inline-block h-2.5 w-2.5 rounded-full" style="background:${vehicleColor(route.vehicleId)}"></span>
                 ${route.vehicleId} ${name}
               </span>
-              <span class="font-mono text-[11px] text-slate-400">${route.totalDistanceKm.toFixed(1)} km</span>
+              ${kmLabel}
             </div>
             <p class="mt-1 font-mono text-[11px] text-slate-400">
               ${route.stops.length} paradas · ${route.totalDemandKg} kg · ${route.totalTimeMin.toFixed(0)} min
@@ -359,6 +449,7 @@ async function loadScenario(id) {
   const data = await api(`/api/scenarios/${id}`);
   state.scenarioId = data.id;
   state.scenario = data;
+  state.greedySolution = null;
   state.solution = null;
   state.breakdown = null;
   els.solve.disabled = false;
@@ -396,16 +487,17 @@ async function runSolve() {
         vehicles: state.scenario.vehicles,
       }),
     });
+    state.greedySolution = data.greedy || null;
     state.solution = data.solution;
     state.breakdown = null;
     els.brk.disabled = !state.scenario.vehicles.some((vehicle) => vehicle.id === "V2");
+    renderLegend();
     renderMetrics();
-    setStatus("Trazando rutas sobre calles…");
+    setStatus("Trazando greedy y 2-opt sobre calles…");
     await drawScenario();
-    const greedy = data.greedyTotalDistanceKm?.toFixed(1) ?? "—";
-    setStatus(
-      `Optimizado · greedy ${greedy} km → 2-opt ${data.solution.totalDistanceKm.toFixed(1)} km`
-    );
+    const greedyKm = (data.greedy?.totalDistanceKm ?? data.greedyTotalDistanceKm)?.toFixed(1) ?? "—";
+    const optKm = data.solution.totalDistanceKm.toFixed(1);
+    setStatus(`Optimizado: greedy ${greedyKm} km → 2-opt ${optKm} km`, true);
   } catch (error) {
     setStatus(`Error al optimizar: ${error.message}`);
   } finally {
@@ -430,8 +522,10 @@ async function runBreakdown() {
         vehicles: state.scenario.vehicles,
       }),
     });
+    state.greedySolution = null;
     state.solution = data.newSolution;
     state.breakdown = data.breakdownReport;
+    renderLegend();
     renderMetrics();
     setStatus("Re-trazando flota operativa sobre calles…");
     await drawScenario();

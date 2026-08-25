@@ -82,6 +82,25 @@
           </button>
         </div>
 
+        <div id="compare-panel" class="compare-panel" hidden>
+          <p class="compare-kicker">Greedy → 2-opt</p>
+          <div class="compare-grid">
+            <div>
+              <p class="metric-label">Inicial</p>
+              <p id="compare-greedy" class="compare-num compare-num-old">—</p>
+              <p class="compare-unit">km greedy</p>
+            </div>
+            <p class="compare-arrow" aria-hidden="true">→</p>
+            <div>
+              <p class="metric-label">Optimizado</p>
+              <p id="compare-opt" class="compare-num compare-num-new">—</p>
+              <p class="compare-unit">km 2-opt</p>
+            </div>
+          </div>
+          <p id="compare-delta" class="compare-delta">—</p>
+          <p class="compare-hint">En el mapa: punteado = greedy (solo donde cambió el orden) · trazo grueso = 2-opt</p>
+        </div>
+
         <div class="grid grid-cols-3 gap-2 px-5">
           <div class="metric-card">
             <p class="metric-label">Km totales</p>
@@ -97,9 +116,7 @@
           </div>
         </div>
 
-        <p id="status" class="px-5 pt-3 font-mono text-[11px] text-slate-500">
-          Esperando escenario…
-        </p>
+        <p id="status" class="status-line">Esperando escenario…</p>
 
         <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-3">
           <h2 class="section-title">Rutas</h2>
@@ -119,6 +136,11 @@
         <div class="map-legend">
           <p class="map-legend-title">Leyenda</p>
           <ul id="legend"></ul>
+        </div>
+        <div id="map-compare" class="map-compare" hidden>
+          <p class="map-compare-label">Ahorro 2-opt</p>
+          <p id="map-compare-delta" class="map-compare-delta">—</p>
+          <p id="map-compare-km" class="map-compare-km">—</p>
         </div>
       </main>
     </div>

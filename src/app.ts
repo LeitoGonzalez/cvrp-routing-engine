@@ -141,8 +141,10 @@ api.post("/solve", (req: Request, res: Response) => {
   const solution = twoOpt(greedy, resolved.vehicles, resolved.depot);
 
   res.json({
+    greedy,
     solution,
     greedyTotalDistanceKm: greedy.totalDistanceKm,
+    greedyMetrics: solutionMetrics(greedy),
     metrics: solutionMetrics(solution),
   });
 });
