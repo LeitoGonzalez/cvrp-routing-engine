@@ -93,12 +93,13 @@ El log que se corta en `tsc` aparece si Vercel trata el proyecto como un build `
 
 Este repo ya incluye:
 
-- `src/app.ts` con `export default app` (entrada que Vercel detecta)
-- `vercel.json` con `framework: "express"` y `buildCommand: tsc --noEmit`
-- TypeScript **5.9** (estable)
-- Estáticos en `public/` (en Vercel los sirve el CDN; `express.static` se ignora ahí)
+- `api/index.ts` reexporta la app (patrón serverless de Vercel)
+- `vercel.json` reescribe `/(.*)` → `/api`
+- `src/cli.ts` es el demo de terminal (no `src/index.ts`, para que Vercel no lo tome como entry)
+- TypeScript **5.9** y Express **4** (Express 5 es ESM y suele crashear la function)
+- Estáticos en `public/` (CDN de Vercel; `express.static` se ignora ahí)
 
-Redeploy desde GitHub. En el proyecto de Vercel: Framework Preset **Express**, Output Directory **vacío**, Build Command **no pongas `tsc` a `dist`**.
+Redeploy desde GitHub. Output Directory **vacío**.
 
 ## Escenarios de prueba
 
@@ -141,8 +142,10 @@ src/
   solver/twoOpt.ts         Búsqueda local intra-ruta
   solver/reRoute.ts        Simulación de avería + reinserción en caliente
   server.ts                Listen local (`npm run dev:server`)
-  app.ts                   Express app (`export default`, Vercel)
-  index.ts                 Driver CLI (escenario balanceado)
+  app.ts                   Express app (`export default`)
+  cli.ts                   Driver CLI (escenario balanceado)
+api/
+  index.ts                 Entry serverless de Vercel
 public/
   index.html               Shell de la SPA
   app.js                   Mapa, OSRM, selector, acciones

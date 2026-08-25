@@ -209,4 +209,12 @@ if (!isVercel) {
   });
 }
 
+app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  const message = err instanceof Error ? err.message : "Error interno";
+  console.error(err);
+  if (!res.headersSent) {
+    res.status(500).json({ error: message });
+  }
+});
+
 export default app;
