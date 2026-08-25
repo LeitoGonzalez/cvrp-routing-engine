@@ -12,6 +12,8 @@ const OSRM_URL = "https://router.project-osrm.org/route/v1/driving";
 const OSRM_TIMEOUT_MS = 8000;
 
 const state = {
+  catalog: [],
+  scenarioId: "balanced",
   scenario: null,
   solution: null,
   breakdown: null,
@@ -30,7 +32,11 @@ L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
 const overlay = L.layerGroup().addTo(map);
 
 const els = {
-  load: document.getElementById("btn-load"),
+  select: document.getElementById("scenario-select"),
+  card: document.getElementById("scenario-card"),
+  cardTitle: document.getElementById("scenario-card-title"),
+  cardDesc: document.getElementById("scenario-card-desc"),
+  cardStats: document.getElementById("scenario-card-stats"),
   solve: document.getElementById("btn-solve"),
   brk: document.getElementById("btn-break"),
   status: document.getElementById("status"),
@@ -62,9 +68,17 @@ async function api(path, options) {
     headers: { "Content-Type": "application/json" },
     ...options,
   });
-  const data = await res.json();
+  const raw = await res.text();
+  let data = null;
+  try {
+    data = raw ? JSON.parse(raw) : null;
+  } catch {
+    throw new Error(
+      "El servidor no devolvió JSON. Reiniciá con npm run dev:server y recargá http://localhost:3000."
+    );
+  }
   if (!res.ok) {
-    throw new Error(data.error || `HTTP ${res.status}`);
+    throw new Error(data?.error || `HTTP ${res.status}`);
   }
   return data;
 }
@@ -248,7 +262,7 @@ function renderMetrics() {
 
   if (!solution) {
     els.routes.innerHTML =
-      '<p class="empty-hint">Cargá el escenario y ejecutá la optimización.</p>';
+      '<p class="empty-hint">Elegí un escenario y ejecutá la optimización.</p>';
   } else if (!solution.routes.length) {
     els.routes.innerHTML = '<p class="empty-hint">Sin rutas activas.</p>';
   } else {
@@ -299,18 +313,71 @@ function renderMetrics() {
     .join("");
 }
 
-async function loadScenario() {
+function catalogEntry(id) {
+  return state.catalog.find((item) => item.id === id) || null;
+}
+
+function renderScenarioCard() {
+  const meta = catalogEntry(state.scenarioId);
+  const scene = state.scenario;
+  els.card.dataset.kind = state.scenarioId || "";
+  if (!meta && !scene) {
+    els.cardTitle.textContent = "Elegí un escenario";
+    els.cardDesc.textContent = "El mapa se limpia y carga las paradas del caso elegido.";
+    els.cardStats.textContent = "";
+    return;
+  }
+  els.cardTitle.textContent = scene?.name || meta?.name || "Elegí un escenario";
+  els.cardDesc.textContent =
+    scene?.description || meta?.description || "El mapa se limpia y carga las paradas del caso elegido.";
+  const stopCount = scene?.stops.length ?? meta?.stopCount;
+  const fleetSize = scene?.vehicles.length ?? meta?.fleetSize;
+  const demand =
+    scene?.stops.reduce((sum, stop) => sum + stop.demandKg, 0) ?? meta?.totalDemandKg;
+  const capacity =
+    scene?.vehicles.reduce((sum, vehicle) => sum + vehicle.capacityKg, 0) ??
+    meta?.totalCapacityKg;
+  if (stopCount == null) {
+    els.cardStats.textContent = "";
+    return;
+  }
+  els.cardStats.textContent = `${stopCount} paradas · ${Number(demand).toLocaleString("es-AR")} kg demanda · ${fleetSize} camiones · ${Number(capacity).toLocaleString("es-AR")} kg capacidad`;
+}
+
+function fillScenarioSelect() {
+  els.select.innerHTML = state.catalog
+    .map(
+      (item) =>
+        `<option value="${item.id}">${item.name} · ${item.stopCount} paradas · ${item.fleetSize} camiones</option>`
+    )
+    .join("");
+  els.select.value = state.scenarioId;
+}
+
+async function loadScenario(id) {
   setStatus("Cargando escenario…");
-  const data = await api("/api/initial-data");
+  const data = await api(`/api/scenarios/${id}`);
+  state.scenarioId = data.id;
   state.scenario = data;
   state.solution = null;
   state.breakdown = null;
   els.solve.disabled = false;
   els.brk.disabled = true;
+  els.select.value = data.id;
+  renderScenarioCard();
   renderLegend();
   renderMetrics();
   await drawScenario();
-  setStatus(`Escenario listo · ${data.stops.length} paradas · ${data.vehicles.length} vehículos`);
+  setStatus(
+    `${data.name} · ${data.stops.length} paradas · ${data.vehicles.length} vehículos`
+  );
+}
+
+async function loadCatalog() {
+  const data = await api("/api/scenarios");
+  state.catalog = data.scenarios || [];
+  fillScenarioSelect();
+  renderScenarioCard();
 }
 
 async function runSolve() {
@@ -323,6 +390,7 @@ async function runSolve() {
     const data = await api("/api/solve", {
       method: "POST",
       body: JSON.stringify({
+        scenarioId: state.scenarioId,
         depot: state.scenario.depot,
         stops: state.scenario.stops,
         vehicles: state.scenario.vehicles,
@@ -330,7 +398,7 @@ async function runSolve() {
     });
     state.solution = data.solution;
     state.breakdown = null;
-    els.brk.disabled = false;
+    els.brk.disabled = !state.scenario.vehicles.some((vehicle) => vehicle.id === "V2");
     renderMetrics();
     setStatus("Trazando rutas sobre calles…");
     await drawScenario();
@@ -357,6 +425,7 @@ async function runBreakdown() {
       body: JSON.stringify({
         solution: state.solution,
         brokenVehicleId: "V2",
+        scenarioId: state.scenarioId,
         depot: state.scenario.depot,
         vehicles: state.scenario.vehicles,
       }),
@@ -376,8 +445,12 @@ async function runBreakdown() {
   }
 }
 
-els.load.addEventListener("click", () => {
-  loadScenario().catch((error) => setStatus(error.message));
+els.select.addEventListener("change", () => {
+  const id = els.select.value;
+  if (!id) {
+    return;
+  }
+  loadScenario(id).catch((error) => setStatus(error.message));
 });
 els.solve.addEventListener("click", () => {
   runSolve();
@@ -387,4 +460,7 @@ els.brk.addEventListener("click", () => {
 });
 
 renderLegend();
-setStatus("Esperando escenario…");
+setStatus("Cargando catálogo de escenarios…");
+loadCatalog()
+  .then(() => loadScenario(state.scenarioId))
+  .catch((error) => setStatus(error.message));

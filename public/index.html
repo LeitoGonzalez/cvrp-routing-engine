@@ -54,17 +54,30 @@
           </p>
         </header>
 
+        <div class="space-y-3 border-b border-white/10 px-5 py-4">
+          <label class="block">
+            <span class="section-title">Seleccionar escenario de prueba</span>
+            <select id="scenario-select" class="scenario-select mt-2" aria-label="Seleccionar escenario de prueba">
+              <option value="">Cargando escenarios…</option>
+            </select>
+          </label>
+          <div id="scenario-card" class="scenario-card">
+            <p class="scenario-card-kicker">Caso de prueba</p>
+            <p id="scenario-card-title" class="scenario-card-title">Elegí un escenario</p>
+            <p id="scenario-card-desc" class="scenario-card-desc">
+              El mapa se limpia y carga las paradas del caso elegido.
+            </p>
+            <p id="scenario-card-stats" class="scenario-card-stats"></p>
+          </div>
+        </div>
+
         <div class="space-y-2 px-5 py-4">
-          <button id="btn-load" type="button" class="action-btn">
-            <span class="action-kicker">01</span>
-            Cargar Escenario Base
-          </button>
           <button id="btn-solve" type="button" class="action-btn" disabled>
-            <span class="action-kicker">02</span>
+            <span class="action-kicker">01</span>
             Ejecutar Optimización (Greedy + 2-Opt)
           </button>
           <button id="btn-break" type="button" class="action-btn action-btn-danger" disabled>
-            <span class="action-kicker">03</span>
+            <span class="action-kicker">02</span>
             Simular Avería de V2 (Camión 02)
           </button>
         </div>
@@ -91,7 +104,7 @@
         <div class="min-h-0 flex-1 overflow-y-auto px-5 pb-5 pt-3">
           <h2 class="section-title">Rutas</h2>
           <div id="route-list" class="space-y-2">
-            <p class="empty-hint">Cargá el escenario y ejecutá la optimización.</p>
+            <p class="empty-hint">Elegí un escenario y ejecutá la optimización.</p>
           </div>
 
           <h2 class="section-title mt-5">Paradas huérfanas / infactibles</h2>

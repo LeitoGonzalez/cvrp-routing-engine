@@ -1,8 +1,13 @@
 import cors from "cors";
 import express from "express";
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import path from "node:path";
-import { buildDemoFleet, depot, depotName, stops } from "./data/mendoza";
+import { depot } from "./data/mendoza";
+import {
+  getScenario,
+  listScenarioSummaries,
+  type TestScenario,
+} from "./data/scenarios";
 import type { Location, Solution, Stop, Vehicle } from "./models/types";
 import { greedySolve } from "./solver/greedySolver";
 import { simulateBreakdown } from "./solver/reRoute";
@@ -14,16 +19,6 @@ const publicDir = path.join(process.cwd(), "public");
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
-app.use(express.static(publicDir));
-
-function demoPayload() {
-  return {
-    depot,
-    depotName,
-    stops,
-    vehicles: buildDemoFleet(),
-  };
-}
 
 function isLocation(value: unknown): value is Location {
   if (typeof value !== "object" || value === null) {
@@ -31,6 +26,18 @@ function isLocation(value: unknown): value is Location {
   }
   const loc = value as Location;
   return typeof loc.lat === "number" && typeof loc.lng === "number";
+}
+
+function scenarioPayload(scenario: TestScenario) {
+  return {
+    id: scenario.id,
+    name: scenario.name,
+    description: scenario.description,
+    depot: scenario.depot,
+    depotName: scenario.depotName,
+    stops: scenario.stops,
+    vehicles: scenario.vehicles,
+  };
 }
 
 function solutionMetrics(solution: Solution) {
@@ -51,24 +58,88 @@ function solutionMetrics(solution: Solution) {
   };
 }
 
-app.get("/api/initial-data", (_req: Request, res: Response) => {
-  res.json(demoPayload());
+function resolveSolveInput(body: {
+  scenarioId?: string;
+  depot?: Location;
+  stops?: Stop[];
+  vehicles?: Vehicle[];
+}): { depot: Location; stops: Stop[]; vehicles: Vehicle[] } | { error: string } {
+  if (typeof body.scenarioId === "string" && body.scenarioId.length > 0) {
+    const scenario = getScenario(body.scenarioId);
+    if (!scenario) {
+      return { error: `Escenario desconocido: ${body.scenarioId}` };
+    }
+    return {
+      depot: scenario.depot,
+      stops: scenario.stops,
+      vehicles: scenario.vehicles,
+    };
+  }
+
+  const hasCustom =
+    Array.isArray(body.stops) &&
+    body.stops.length > 0 &&
+    Array.isArray(body.vehicles) &&
+    body.vehicles.length > 0;
+
+  if (hasCustom) {
+    return {
+      depot: isLocation(body.depot) ? body.depot : depot,
+      stops: body.stops as Stop[],
+      vehicles: body.vehicles as Vehicle[],
+    };
+  }
+
+  const balanced = getScenario("balanced");
+  if (!balanced) {
+    return { error: "No hay escenario balanceado disponible" };
+  }
+  return {
+    depot: balanced.depot,
+    stops: balanced.stops,
+    vehicles: balanced.vehicles,
+  };
+}
+
+const api = express.Router();
+
+api.get("/scenarios", (_req: Request, res: Response) => {
+  res.json({ scenarios: listScenarioSummaries() });
 });
 
-app.post("/api/solve", (req: Request, res: Response) => {
-  const body = req.body as {
+api.get("/scenarios/:id", (req: Request, res: Response) => {
+  const scenario = getScenario(String(req.params.id ?? ""));
+  if (!scenario) {
+    res.status(404).json({ error: `Escenario desconocido: ${req.params.id}` });
+    return;
+  }
+  res.json(scenarioPayload(scenario));
+});
+
+api.get("/initial-data", (_req: Request, res: Response) => {
+  const balanced = getScenario("balanced");
+  if (!balanced) {
+    res.status(500).json({ error: "Escenario base no disponible" });
+    return;
+  }
+  res.json(scenarioPayload(balanced));
+});
+
+api.post("/solve", (req: Request, res: Response) => {
+  const resolved = resolveSolveInput(req.body as {
+    scenarioId?: string;
     depot?: Location;
     stops?: Stop[];
     vehicles?: Vehicle[];
-  };
+  });
 
-  const sceneDepot = isLocation(body.depot) ? body.depot : depot;
-  const sceneStops = Array.isArray(body.stops) && body.stops.length > 0 ? body.stops : stops;
-  const sceneVehicles =
-    Array.isArray(body.vehicles) && body.vehicles.length > 0 ? body.vehicles : buildDemoFleet();
+  if ("error" in resolved) {
+    res.status(400).json({ error: resolved.error });
+    return;
+  }
 
-  const greedy = greedySolve(sceneStops, sceneVehicles, sceneDepot);
-  const solution = twoOpt(greedy, sceneVehicles, sceneDepot);
+  const greedy = greedySolve(resolved.stops, resolved.vehicles, resolved.depot);
+  const solution = twoOpt(greedy, resolved.vehicles, resolved.depot);
 
   res.json({
     solution,
@@ -77,12 +148,13 @@ app.post("/api/solve", (req: Request, res: Response) => {
   });
 });
 
-app.post("/api/simulate-breakdown", (req: Request, res: Response) => {
+api.post("/simulate-breakdown", (req: Request, res: Response) => {
   const body = req.body as {
     solution?: Solution;
     brokenVehicleId?: string;
     depot?: Location;
     vehicles?: Vehicle[];
+    scenarioId?: string;
   };
 
   if (!body.solution || !body.brokenVehicleId) {
@@ -92,9 +164,19 @@ app.post("/api/simulate-breakdown", (req: Request, res: Response) => {
     return;
   }
 
-  const sceneDepot = isLocation(body.depot) ? body.depot : depot;
+  const fromScenario = body.scenarioId ? getScenario(body.scenarioId) : undefined;
+  const sceneDepot = isLocation(body.depot)
+    ? body.depot
+    : fromScenario?.depot ?? depot;
   const sceneVehicles =
-    Array.isArray(body.vehicles) && body.vehicles.length > 0 ? body.vehicles : buildDemoFleet();
+    Array.isArray(body.vehicles) && body.vehicles.length > 0
+      ? body.vehicles
+      : fromScenario?.vehicles;
+
+  if (!sceneVehicles) {
+    res.status(400).json({ error: "Se requiere vehicles o scenarioId" });
+    return;
+  }
 
   const result = simulateBreakdown(
     body.solution,
@@ -110,7 +192,17 @@ app.post("/api/simulate-breakdown", (req: Request, res: Response) => {
   });
 });
 
-app.get(/^\/(?!api\/).*/, (_req: Request, res: Response) => {
+api.use((_req: Request, res: Response) => {
+  res.status(404).json({ error: "Ruta de API no encontrada" });
+});
+
+app.use("/api", api);
+app.use(express.static(publicDir));
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.method !== "GET" || req.path.startsWith("/api")) {
+    next();
+    return;
+  }
   res.sendFile(path.join(publicDir, "index.html"));
 });
 

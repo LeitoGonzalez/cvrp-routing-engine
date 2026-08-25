@@ -84,6 +84,79 @@ body {
   color: #64748b;
 }
 
+.scenario-select {
+  display: block;
+  width: 100%;
+  appearance: none;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  background: #141c2e url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'><path fill='%23fbbf24' d='M1 1l5 5 5-5'/></svg>") no-repeat right 0.85rem center;
+  padding: 0.7rem 2.2rem 0.7rem 0.85rem;
+  color: #f8fafc;
+  font-family: Outfit, system-ui, sans-serif;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.scenario-select:focus {
+  outline: 2px solid rgba(245, 158, 11, 0.55);
+  outline-offset: 1px;
+}
+
+.scenario-card {
+  border-radius: 0.75rem;
+  border: 1px solid rgba(245, 158, 11, 0.22);
+  background: linear-gradient(180deg, rgba(245, 158, 11, 0.1), rgba(20, 28, 46, 0.9));
+  padding: 0.8rem 0.85rem;
+}
+
+.scenario-card[data-kind="overload"] {
+  border-color: rgba(248, 113, 113, 0.35);
+  background: linear-gradient(180deg, rgba(220, 38, 38, 0.14), rgba(20, 28, 46, 0.9));
+}
+
+.scenario-card[data-kind="tightWindows"] {
+  border-color: rgba(96, 165, 250, 0.35);
+  background: linear-gradient(180deg, rgba(37, 99, 235, 0.16), rgba(20, 28, 46, 0.9));
+}
+
+.scenario-card-kicker {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.62rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #fbbf24;
+}
+
+.scenario-card[data-kind="overload"] .scenario-card-kicker {
+  color: #fca5a5;
+}
+
+.scenario-card[data-kind="tightWindows"] .scenario-card-kicker {
+  color: #93c5fd;
+}
+
+.scenario-card-title {
+  margin-top: 0.2rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.scenario-card-desc {
+  margin-top: 0.35rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #cbd5e1;
+}
+
+.scenario-card-stats {
+  margin-top: 0.5rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.68rem;
+  color: #94a3b8;
+}
+
 .leaflet-container {
   background: #cfd8e3;
   font-family: Outfit, system-ui, sans-serif;
