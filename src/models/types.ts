@@ -30,6 +30,20 @@ export interface Route {
   totalDistanceKm: number;
   totalTimeMin: number;
   totalDemandKg: number;
+  visits?: RouteVisit[];
+}
+
+export interface RouteVisit {
+  seq: number;
+  stopId: string;
+  name: string;
+  windowStartMin: number;
+  windowEndMin: number;
+  arrivalMin: number;
+  waitMin: number;
+  serviceStartMin: number;
+  serviceEndMin: number;
+  distanceFromPrevKm: number;
 }
 
 export interface Solution {

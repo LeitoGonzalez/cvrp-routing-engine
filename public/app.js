@@ -19,6 +19,8 @@ const state = {
   solution: null,
   breakdown: null,
   drawGeneration: 0,
+  routeDraws: [],
+  focusedVehicleId: null,
 };
 
 const map = L.map("map", { zoomControl: false }).setView(MENDOZA_CENTER, 11);
@@ -31,6 +33,14 @@ L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
 }).addTo(map);
 
 const overlay = L.layerGroup().addTo(map);
+const routeLayer = L.layerGroup().addTo(map);
+
+const VEHICLE_DASH = {
+  V1: null,
+  V2: "12 8",
+  V3: "3 7",
+  V4: "16 6 3 6",
+};
 
 const els = {
   select: document.getElementById("scenario-select"),
@@ -112,6 +122,70 @@ function stopIcon(color, label, infeasible) {
   });
 }
 
+function visitForStop(stopId) {
+  if (!state.solution) {
+    return null;
+  }
+  for (const route of state.solution.routes) {
+    const fromVisits = route.visits?.find((visit) => visit.stopId === stopId);
+    if (fromVisits) {
+      return { vehicleId: route.vehicleId, ...fromVisits };
+    }
+    const index = route.stops.findIndex((stop) => stop.id === stopId);
+    if (index >= 0) {
+      const stop = route.stops[index];
+      return {
+        vehicleId: route.vehicleId,
+        seq: index + 1,
+        stopId: stop.id,
+        name: stop.name,
+        windowStartMin: stop.timeWindow.startMin,
+        windowEndMin: stop.timeWindow.endMin,
+        arrivalMin: null,
+        waitMin: 0,
+      };
+    }
+  }
+  return null;
+}
+
+function itineraryRows(route) {
+  const visits =
+    route.visits ||
+    route.stops.map((stop, index) => ({
+      seq: index + 1,
+      stopId: stop.id,
+      name: stop.name,
+      windowStartMin: stop.timeWindow.startMin,
+      windowEndMin: stop.timeWindow.endMin,
+      arrivalMin: null,
+      waitMin: 0,
+    }));
+
+  return visits
+    .map((visit) => {
+      const wait = visit.waitMin > 0.4
+        ? `<p class="itinerary-wait">Espera ${Math.round(visit.waitMin)} min · abre ${clock(visit.windowStartMin)}</p>`
+        : "";
+      const arrival =
+        visit.arrivalMin == null
+          ? "—"
+          : clock(visit.arrivalMin);
+      const tight =
+        visit.arrivalMin != null && visit.windowEndMin - visit.arrivalMin <= 5 && visit.waitMin < 0.4;
+      return `
+        <li class="itinerary-item${tight ? " is-tight" : ""}">
+          <span class="itinerary-seq">${visit.seq}</span>
+          <div>
+            <p class="itinerary-stop">${visit.stopId} · ${visit.name}</p>
+            <p class="itinerary-times">Llega ${arrival} · ventana ${clock(visit.windowStartMin)}–${clock(visit.windowEndMin)}</p>
+            ${wait}
+          </div>
+        </li>`;
+    })
+    .join("");
+}
+
 function stopAssignment(stopId) {
   if (!state.solution) {
     return null;
@@ -140,22 +214,87 @@ function routeWasImproved(greedyRoute, optRoutes) {
   return routeSequence(greedyRoute) !== routeSequence(opt);
 }
 
+function isVehicleDimmed(vehicleId) {
+  return Boolean(state.focusedVehicleId) && state.focusedVehicleId !== vehicleId;
+}
+
 function polylineStyle(vehicleId, kind) {
+  const dimmed = isVehicleDimmed(vehicleId);
   if (kind === "greedy") {
     return {
       color: vehicleColor(vehicleId),
       weight: 3,
-      opacity: 0.5,
+      opacity: dimmed ? 0.12 : 0.5,
       dashArray: "8 9",
       lineJoin: "round",
+      lineCap: "round",
     };
   }
+  const dash = VEHICLE_DASH[vehicleId];
   return {
     color: vehicleColor(vehicleId),
-    weight: 6,
-    opacity: 0.95,
+    weight: dimmed ? 4 : 6,
+    opacity: dimmed ? 0.2 : 0.92,
+    dashArray: dash || undefined,
     lineJoin: "round",
+    lineCap: "round",
   };
+}
+
+function applyRouteFocus() {
+  routeLayer.eachLayer((layer) => {
+    const { vehicleId, kind } = layer.options;
+    if (!vehicleId || !kind) {
+      return;
+    }
+    if (kind === "casing") {
+      layer.setStyle({
+        opacity: isVehicleDimmed(vehicleId) ? 0.08 : 0.32,
+      });
+      return;
+    }
+    layer.setStyle(polylineStyle(vehicleId, kind));
+  });
+
+  els.routes.querySelectorAll("[data-vehicle-id]").forEach((card) => {
+    const dimmed = isVehicleDimmed(card.dataset.vehicleId);
+    card.classList.toggle("is-dimmed", dimmed);
+    card.classList.toggle("is-focused", state.focusedVehicleId === card.dataset.vehicleId);
+  });
+}
+
+function setFocusedVehicle(vehicleId) {
+  state.focusedVehicleId = vehicleId;
+  applyRouteFocus();
+}
+
+function paintRouteOverlays() {
+  routeLayer.clearLayers();
+  for (const draw of state.routeDraws) {
+    if (draw.kind === "opt") {
+      L.polyline(draw.latlngs, {
+        color: "#0b1220",
+        weight: 9,
+        opacity: isVehicleDimmed(draw.vehicleId) ? 0.08 : 0.32,
+        lineJoin: "round",
+        lineCap: "round",
+        interactive: false,
+        vehicleId: draw.vehicleId,
+        kind: "casing",
+      }).addTo(routeLayer);
+    }
+
+    const line = L.polyline(draw.latlngs, {
+      ...polylineStyle(draw.vehicleId, draw.kind),
+      vehicleId: draw.vehicleId,
+      kind: draw.kind,
+    }).addTo(routeLayer);
+
+    if (draw.kind === "opt") {
+      line.on("mouseover", () => setFocusedVehicle(draw.vehicleId));
+      line.on("mouseout", () => setFocusedVehicle(null));
+    }
+  }
 }
 
 function routeWaypoints(depot, route) {
@@ -202,6 +341,9 @@ async function latLngsForRoute(depot, route) {
 async function drawScenario() {
   const drawId = ++state.drawGeneration;
   overlay.clearLayers();
+  routeLayer.clearLayers();
+  state.routeDraws = [];
+  state.focusedVehicleId = null;
   if (!state.scenario) {
     return;
   }
@@ -216,16 +358,27 @@ async function drawScenario() {
 
   for (const stop of stops) {
     const fail = infeasibleInfo(stop.id);
-    const assigned = stopAssignment(stop.id);
+    const visit = visitForStop(stop.id);
+    const assigned = visit?.vehicleId || stopAssignment(stop.id);
     const infeasible = Boolean(fail);
     const color = infeasible ? "#dc2626" : assigned ? vehicleColor(assigned) : "#94a3b8";
-    const label = stop.id.replace(/^S0?/, "");
+    const label = visit ? String(visit.seq) : stop.id.replace(/^S0?/, "");
 
-    let popup = `<strong>${stop.id} · ${stop.name}</strong><br/>${stop.demandKg} kg<br/>Ventana ${clock(stop.timeWindow.startMin)}–${clock(stop.timeWindow.endMin)}`;
+    let popup = `<strong>${stop.id} · ${stop.name}</strong>`;
+    if (visit) {
+      popup += `<br/>Visita ${visit.seq} · ${assigned}`;
+      if (visit.arrivalMin != null) {
+        popup += `<br/>Llega ${clock(visit.arrivalMin)}`;
+      }
+      popup += `<br/>Ventana ${clock(visit.windowStartMin)}–${clock(visit.windowEndMin)}`;
+      if (visit.waitMin > 0.4) {
+        popup += `<br/><span style="color:#fbbf24">Espera ${Math.round(visit.waitMin)} min (abre ${clock(visit.windowStartMin)})</span>`;
+      }
+    } else {
+      popup += `<br/>${stop.demandKg} kg<br/>Ventana ${clock(stop.timeWindow.startMin)}–${clock(stop.timeWindow.endMin)}`;
+    }
     if (infeasible) {
       popup += `<br/><span style="color:#fca5a5">${fail.reason === "Capacidad excedida" ? "Capacidad Excedida" : fail.reason}</span>`;
-    } else if (assigned) {
-      popup += `<br/>Asignada a ${assigned}`;
     }
 
     const marker = L.marker([stop.location.lat, stop.location.lng], {
@@ -262,23 +415,25 @@ async function drawScenario() {
     return;
   }
 
+  const routeDraws = [];
   for (let i = 0; i < greedyRoutes.length; i++) {
     const route = greedyRoutes[i];
     const latlngs = greedyGeometries[i];
     if (!route || !latlngs) {
       continue;
     }
-    L.polyline(latlngs, polylineStyle(route.vehicleId, "greedy")).addTo(overlay);
+    routeDraws.push({ vehicleId: route.vehicleId, kind: "greedy", latlngs });
   }
-
   for (let i = 0; i < activeRoutes.length; i++) {
     const route = activeRoutes[i];
     const latlngs = geometries[i];
     if (!route || !latlngs) {
       continue;
     }
-    L.polyline(latlngs, polylineStyle(route.vehicleId, "opt")).addTo(overlay);
+    routeDraws.push({ vehicleId: route.vehicleId, kind: "opt", latlngs });
   }
+  state.routeDraws = routeDraws;
+  paintRouteOverlays();
 }
 
 function renderLegend() {
@@ -287,6 +442,9 @@ function renderLegend() {
     `<li><span style="color:#f59e0b">■</span> Depósito</li>`,
     `<li><span style="color:#94a3b8">●</span> Parada sin ruta</li>`,
   ];
+  if (state.solution) {
+    rows.push(`<li><span style="color:#e2e8f0">1</span> Orden de visita</li>`);
+  }
   for (const vehicle of vehicles) {
     rows.push(
       `<li><span style="color:${vehicleColor(vehicle.id)}">●</span> ${vehicle.id} ${vehicle.name}</li>`
@@ -361,7 +519,7 @@ function renderMetrics() {
           ? `<span class="font-mono text-[11px] text-emerald-300">${greedyRoute.totalDistanceKm.toFixed(1)} → ${route.totalDistanceKm.toFixed(1)} km</span>`
           : `<span class="font-mono text-[11px] text-slate-400">${route.totalDistanceKm.toFixed(1)} km</span>`;
         return `
-          <div class="rounded-lg border ${showDelta ? "border-emerald-500/30" : "border-white/10"} bg-ink-800 px-3 py-2">
+          <div class="route-card rounded-lg border ${showDelta ? "border-emerald-500/30" : "border-white/10"} bg-ink-800 px-3 py-2" data-vehicle-id="${route.vehicleId}">
             <div class="flex items-center justify-between gap-2">
               <span class="flex items-center gap-2 text-sm font-medium">
                 <span class="inline-block h-2.5 w-2.5 rounded-full" style="background:${vehicleColor(route.vehicleId)}"></span>
@@ -372,10 +530,14 @@ function renderMetrics() {
             <p class="mt-1 font-mono text-[11px] text-slate-400">
               ${route.stops.length} paradas · ${route.totalDemandKg} kg · ${route.totalTimeMin.toFixed(0)} min
             </p>
-            <p class="mt-1 text-[11px] leading-snug text-slate-500">${route.stops.map((stop) => stop.id).join(" → ")}</p>
+            <ol class="itinerary">${itineraryRows(route)}</ol>
           </div>`;
       })
       .join("");
+    els.routes.querySelectorAll("[data-vehicle-id]").forEach((card) => {
+      card.addEventListener("mouseenter", () => setFocusedVehicle(card.dataset.vehicleId));
+      card.addEventListener("mouseleave", () => setFocusedVehicle(null));
+    });
   }
 
   const orphanRows = infeasible.length

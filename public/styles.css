@@ -331,6 +331,74 @@ body {
   border-top-style: solid;
 }
 
+.route-card {
+  cursor: pointer;
+  transition: opacity 0.12s ease, border-color 0.12s ease;
+}
+
+.route-card.is-dimmed {
+  opacity: 0.38;
+}
+
+.route-card.is-focused {
+  border-color: rgba(255, 255, 255, 0.4);
+}
+
+.itinerary {
+  margin: 0.55rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.itinerary-item {
+  display: grid;
+  grid-template-columns: 1.35rem 1fr;
+  gap: 0.45rem;
+  align-items: start;
+}
+
+.itinerary-item + .itinerary-item {
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.itinerary-seq {
+  display: flex;
+  height: 1.25rem;
+  width: 1.25rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.65rem;
+  color: #e2e8f0;
+}
+
+.itinerary-stop {
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: #f1f5f9;
+}
+
+.itinerary-times {
+  margin-top: 0.1rem;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 0.65rem;
+  color: #94a3b8;
+}
+
+.itinerary-wait {
+  margin-top: 0.12rem;
+  font-size: 0.68rem;
+  color: #fbbf24;
+}
+
+.itinerary-item.is-tight .itinerary-times {
+  color: #fdba74;
+}
+
 .status-line {
   padding: 0.65rem 1.25rem 0;
   font-size: 0.9rem;

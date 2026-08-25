@@ -12,6 +12,7 @@ import type { Location, Solution, Stop, Vehicle } from "./models/types.js";
 import { greedySolve } from "./solver/greedySolver.js";
 import { simulateBreakdown } from "./solver/reRoute.js";
 import { twoOpt } from "./solver/twoOpt.js";
+import { validateRoute } from "./solver/validator.js";
 
 const publicDir = path.join(process.cwd(), "public");
 
@@ -32,6 +33,38 @@ function scenarioPayload(scenario: TestScenario) {
     depotName: scenario.depotName,
     stops: scenario.stops,
     vehicles: scenario.vehicles,
+  };
+}
+
+function attachVisits(solution: Solution, vehicles: Vehicle[], depot: Location): Solution {
+  const byId = new Map(vehicles.map((vehicle) => [vehicle.id, vehicle]));
+  return {
+    ...solution,
+    routes: solution.routes.map((route) => {
+      const vehicle = byId.get(route.vehicleId);
+      if (!vehicle) {
+        return { ...route, visits: [] };
+      }
+      const validated = validateRoute(vehicle, route.stops, depot);
+      return {
+        ...route,
+        visits: validated.metrics.visits.map((visit, index) => {
+          const stop = route.stops[index];
+          return {
+            seq: index + 1,
+            stopId: visit.stopId,
+            name: visit.name,
+            windowStartMin: stop?.timeWindow.startMin ?? 0,
+            windowEndMin: stop?.timeWindow.endMin ?? 0,
+            arrivalMin: visit.arrivalMin,
+            waitMin: visit.waitMin,
+            serviceStartMin: visit.serviceStartMin,
+            serviceEndMin: visit.serviceEndMin,
+            distanceFromPrevKm: visit.distanceFromPrevKm,
+          };
+        }),
+      };
+    }),
   };
 }
 
@@ -137,8 +170,16 @@ api.post("/solve", (req: Request, res: Response) => {
     return;
   }
 
-  const greedy = greedySolve(resolved.stops, resolved.vehicles, resolved.depot);
-  const solution = twoOpt(greedy, resolved.vehicles, resolved.depot);
+  const greedy = attachVisits(
+    greedySolve(resolved.stops, resolved.vehicles, resolved.depot),
+    resolved.vehicles,
+    resolved.depot
+  );
+  const solution = attachVisits(
+    twoOpt(greedy, resolved.vehicles, resolved.depot),
+    resolved.vehicles,
+    resolved.depot
+  );
 
   res.json({
     greedy,
@@ -185,11 +226,12 @@ api.post("/simulate-breakdown", (req: Request, res: Response) => {
     sceneVehicles,
     sceneDepot
   );
+  const newSolution = attachVisits(result.newSolution, sceneVehicles, sceneDepot);
 
   res.json({
-    newSolution: result.newSolution,
+    newSolution,
     breakdownReport: result.breakdownReport,
-    metrics: solutionMetrics(result.newSolution),
+    metrics: solutionMetrics(newSolution),
   });
 });
 
