@@ -14,7 +14,6 @@ import { simulateBreakdown } from "./solver/reRoute.js";
 import { twoOpt } from "./solver/twoOpt.js";
 
 const publicDir = path.join(process.cwd(), "public");
-const isVercel = Boolean(process.env.VERCEL);
 
 function isLocation(value: unknown): value is Location {
   if (typeof value !== "object" || value === null) {
@@ -198,16 +197,17 @@ api.use((_req: Request, res: Response) => {
 
 app.use("/api", api);
 
-if (!isVercel) {
-  app.use(express.static(publicDir));
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    if (req.method !== "GET" || req.path.startsWith("/api")) {
-      next();
-      return;
-    }
-    res.sendFile(path.join(publicDir, "index.html"));
-  });
-}
+app.use(express.static(publicDir));
+app.get("/", (_req: Request, res: Response) => {
+  res.sendFile(path.join(publicDir, "index.html"));
+});
+app.use((req: Request, res: Response, next: NextFunction) => {
+  if (req.method !== "GET" || req.path.startsWith("/api")) {
+    next();
+    return;
+  }
+  res.sendFile(path.join(publicDir, "index.html"));
+});
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
   const message = err instanceof Error ? err.message : "Error interno";
