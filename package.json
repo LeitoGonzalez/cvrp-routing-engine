@@ -1,0 +1,21 @@
+{
+  "name": "cvrp-engine",
+  "version": "1.0.0",
+  "description": "Motor de ruteo de vehículos (CVRP con capacidad y ventanas horarias)",
+  "main": "dist/index.js",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx src/index.ts",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit"
+  },
+  "keywords": ["cvrp", "vrptw", "routing"],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@types/node": "^26.3.0",
+    "ts-node": "^10.9.2",
+    "tsx": "^4.20.5",
+    "typescript": "^7.0.2"
+  }
+}

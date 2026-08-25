@@ -1,0 +1,39 @@
+export interface Location {
+  lat: number;
+  lng: number;
+}
+
+export interface TimeWindow {
+  startMin: number;
+  endMin: number;
+}
+
+export interface Stop {
+  id: string;
+  name: string;
+  location: Location;
+  demandKg: number;
+  timeWindow: TimeWindow;
+  serviceTimeMin: number;
+}
+
+export interface Vehicle {
+  id: string;
+  name: string;
+  capacityKg: number;
+  maxShiftMin: number;
+}
+
+export interface Route {
+  vehicleId: string;
+  stops: Stop[];
+  totalDistanceKm: number;
+  totalTimeMin: number;
+  totalDemandKg: number;
+}
+
+export interface Solution {
+  routes: Route[];
+  unassignedStops: Stop[];
+  totalDistanceKm: number;
+}
