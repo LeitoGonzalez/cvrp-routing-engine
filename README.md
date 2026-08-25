@@ -22,7 +22,8 @@ Tres capas, mismos modelos (`Location`, `Stop`, `Vehicle`, `Route`, `Solution`).
 ```
 public/ (Leaflet + OSM + OSRM + selector de escenarios)
         │  HTTP
-src/server.ts  Express REST  (/api/*)
+src/server.ts  Express (listen local)
+src/app.ts     Express app (export default, Vercel)
         │
 src/data/scenarios.ts   balanced | overload | tightWindows
 src/solver/             greedy → 2-opt → validateRoute → reRoute
@@ -38,7 +39,7 @@ src/geo/                Haversine (km del motor)
 | `src/solver/twoOpt.ts` | Búsqueda local intra-ruta (reversión de segmentos, ≤ 100 iteraciones) |
 | `src/solver/reRoute.ts` | Reinserción en caliente tras la caída de un vehículo |
 
-**API REST (Express)** — router montado en `/api` (`src/server.ts`). Las rutas desconocidas bajo `/api` responden JSON 404, no HTML.
+**API REST (Express)** — router montado en `/api` (`src/app.ts`). Las rutas desconocidas bajo `/api` responden JSON 404, no HTML.
 
 | Método | Ruta | Para qué |
 | ------ | ---- | -------- |
@@ -82,9 +83,22 @@ Abrí [http://localhost:3000](http://localhost:3000). Usá **siempre** este coma
 | `npm start`          | Demo CLI con `tsx`           |
 | `npm run dev:server` | API + mapa en `:3000` (watch)|
 | `npm run typecheck`  | `tsc --noEmit`               |
-| `npm run build`      | Emitir `dist/`               |
+| `npm run build`      | `tsc --noEmit` (CI / Vercel) |
 
 Los tiempos del dataset son minutos desde las **08:00** (inicio de jornada). El viaje del solver usa **30 km/h** constantes.
+
+## Deploy en Vercel
+
+El log que se corta en `tsc` aparece si Vercel trata el proyecto como un build `tsc` a `dist/` (CLI en `src/index.ts`) en vez de una app Express, o si TypeScript 7 no corre bien en el builder.
+
+Este repo ya incluye:
+
+- `src/app.ts` con `export default app` (entrada que Vercel detecta)
+- `vercel.json` con `framework: "express"` y `buildCommand: tsc --noEmit`
+- TypeScript **5.9** (estable)
+- Estáticos en `public/` (en Vercel los sirve el CDN; `express.static` se ignora ahí)
+
+Redeploy desde GitHub. En el proyecto de Vercel: Framework Preset **Express**, Output Directory **vacío**, Build Command **no pongas `tsc` a `dist`**.
 
 ## Escenarios de prueba
 
@@ -126,7 +140,8 @@ src/
   solver/greedySolver.ts   Heurística constructiva
   solver/twoOpt.ts         Búsqueda local intra-ruta
   solver/reRoute.ts        Simulación de avería + reinserción en caliente
-  server.ts                API Express + estáticos de `public/`
+  server.ts                Listen local (`npm run dev:server`)
+  app.ts                   Express app (`export default`, Vercel)
   index.ts                 Driver CLI (escenario balanceado)
 public/
   index.html               Shell de la SPA

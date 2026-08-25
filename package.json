@@ -7,7 +7,7 @@
     "start": "tsx src/index.ts",
     "dev": "tsx src/index.ts",
     "dev:server": "tsx watch src/server.ts",
-    "build": "tsc",
+    "build": "tsc --noEmit",
     "typecheck": "tsc --noEmit"
   },
   "keywords": [
@@ -23,7 +23,7 @@
     "@types/node": "^26.3.0",
     "ts-node": "^10.9.2",
     "tsx": "^4.20.5",
-    "typescript": "^7.0.2"
+    "typescript": "~5.9.3"
   },
   "dependencies": {
     "cors": "^2.8.6",
