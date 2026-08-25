@@ -1,4 +1,4 @@
-import type { Location, Stop, Vehicle } from "../models/types";
+import type { Location, Stop, Vehicle } from "../models/types.js";
 
 /**
  * Dataset de prueba — Gran Mendoza, Argentina.

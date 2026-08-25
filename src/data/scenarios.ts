@@ -1,5 +1,5 @@
-import type { Location, Stop, Vehicle } from "../models/types";
-import { buildDemoFleet, depot, depotName, stops as mendozaStops } from "./mendoza";
+import type { Location, Stop, Vehicle } from "../models/types.js";
+import { buildDemoFleet, depot, depotName, stops as mendozaStops } from "./mendoza.js";
 
 export type ScenarioId = "balanced" | "overload" | "tightWindows";
 

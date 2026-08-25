@@ -1,5 +1,5 @@
-import type { Location, Route, Solution, Stop, Vehicle } from "../models/types";
-import { validateRoute } from "./validator";
+import type { Location, Route, Solution, Stop, Vehicle } from "../models/types.js";
+import { validateRoute } from "./validator.js";
 
 export const MAX_TWO_OPT_ITERATIONS = 100;
 

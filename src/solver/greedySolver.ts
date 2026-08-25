@@ -1,6 +1,6 @@
-import { haversine } from "../geo/haversine";
-import type { Location, Route, Solution, Stop, Vehicle } from "../models/types";
-import { validateRoute } from "./validator";
+import { haversine } from "../geo/haversine.js";
+import type { Location, Route, Solution, Stop, Vehicle } from "../models/types.js";
+import { validateRoute } from "./validator.js";
 
 function lastLocation(routeStops: Stop[], depot: Location): Location {
   const last = routeStops[routeStops.length - 1];

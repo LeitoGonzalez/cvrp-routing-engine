@@ -1,8 +1,8 @@
-import { depot, depotName, stops } from "./data/mendoza";
-import type { Route, Solution, Vehicle } from "./models/types";
-import { greedySolve } from "./solver/greedySolver";
-import { simulateBreakdown } from "./solver/reRoute";
-import { twoOpt } from "./solver/twoOpt";
+import { depot, depotName, stops } from "./data/mendoza.js";
+import type { Route, Solution, Vehicle } from "./models/types.js";
+import { greedySolve } from "./solver/greedySolver.js";
+import { simulateBreakdown } from "./solver/reRoute.js";
+import { twoOpt } from "./solver/twoOpt.js";
 
 const FLEET_SIZE = 4;
 const VEHICLE_CAPACITY_KG = 500;

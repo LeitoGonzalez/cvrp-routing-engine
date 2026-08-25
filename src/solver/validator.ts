@@ -1,5 +1,5 @@
-import { haversine } from "../geo/haversine";
-import type { Location, Stop, Vehicle } from "../models/types";
+import { haversine } from "../geo/haversine.js";
+import type { Location, Stop, Vehicle } from "../models/types.js";
 
 export const SPEED_KMH = 30;
 

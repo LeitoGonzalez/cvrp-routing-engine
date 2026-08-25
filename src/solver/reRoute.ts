@@ -1,7 +1,7 @@
-import { haversine } from "../geo/haversine";
-import type { Location, Route, Solution, Stop, Vehicle } from "../models/types";
-import { twoOpt } from "./twoOpt";
-import { validateRoute } from "./validator";
+import { haversine } from "../geo/haversine.js";
+import type { Location, Route, Solution, Stop, Vehicle } from "../models/types.js";
+import { twoOpt } from "./twoOpt.js";
+import { validateRoute } from "./validator.js";
 
 export const CAPACITY_EXCEEDED = "Capacidad excedida";
 export const OUT_OF_TIME_WINDOW = "Fuera de ventana horaria";

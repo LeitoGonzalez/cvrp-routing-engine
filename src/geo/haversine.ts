@@ -1,4 +1,4 @@
-import type { Location } from "../models/types";
+import type { Location } from "../models/types.js";
 
 const EARTH_RADIUS_KM = 6371;
 

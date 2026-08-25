@@ -2,16 +2,16 @@ import cors from "cors";
 import express from "express";
 import type { NextFunction, Request, Response } from "express";
 import path from "node:path";
-import { depot } from "./data/mendoza";
+import { depot } from "./data/mendoza.js";
 import {
   getScenario,
   listScenarioSummaries,
   type TestScenario,
-} from "./data/scenarios";
-import type { Location, Solution, Stop, Vehicle } from "./models/types";
-import { greedySolve } from "./solver/greedySolver";
-import { simulateBreakdown } from "./solver/reRoute";
-import { twoOpt } from "./solver/twoOpt";
+} from "./data/scenarios.js";
+import type { Location, Solution, Stop, Vehicle } from "./models/types.js";
+import { greedySolve } from "./solver/greedySolver.js";
+import { simulateBreakdown } from "./solver/reRoute.js";
+import { twoOpt } from "./solver/twoOpt.js";
 
 const publicDir = path.join(process.cwd(), "public");
 const isVercel = Boolean(process.env.VERCEL);
