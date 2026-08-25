@@ -196,3 +196,20 @@ export const dataset = {
   vehicles,
   stops,
 };
+
+export const DEMO_FLEET_SIZE = 4;
+export const DEMO_CAPACITY_KG = 500;
+export const DEMO_MAX_SHIFT_MIN = 480;
+
+/** Flota del escenario demo (4 × 500 kg), usada por la API y el CLI. */
+export function buildDemoFleet(): Vehicle[] {
+  return Array.from({ length: DEMO_FLEET_SIZE }, (_, index) => {
+    const n = index + 1;
+    return {
+      id: `V${n}`,
+      name: `Camión 0${n}`,
+      capacityKg: DEMO_CAPACITY_KG,
+      maxShiftMin: DEMO_MAX_SHIFT_MIN,
+    };
+  });
+}

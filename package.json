@@ -6,16 +6,27 @@
   "scripts": {
     "start": "tsx src/index.ts",
     "dev": "tsx src/index.ts",
+    "dev:server": "tsx watch src/server.ts",
     "build": "tsc",
     "typecheck": "tsc --noEmit"
   },
-  "keywords": ["cvrp", "vrptw", "routing"],
+  "keywords": [
+    "cvrp",
+    "vrptw",
+    "routing"
+  ],
   "author": "",
   "license": "ISC",
   "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
     "@types/node": "^26.3.0",
     "ts-node": "^10.9.2",
     "tsx": "^4.20.5",
     "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+    "express": "^5.2.1"
   }
 }

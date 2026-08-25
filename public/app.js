@@ -1,0 +1,390 @@
+/* global L */
+
+const MENDOZA_CENTER = [-32.9, -68.84];
+const VEHICLE_COLORS = {
+  V1: "#3b82f6",
+  V2: "#10b981",
+  V3: "#f59e0b",
+  V4: "#a855f7",
+};
+
+const OSRM_URL = "https://router.project-osrm.org/route/v1/driving";
+const OSRM_TIMEOUT_MS = 8000;
+
+const state = {
+  scenario: null,
+  solution: null,
+  breakdown: null,
+  drawGeneration: 0,
+};
+
+const map = L.map("map", { zoomControl: false }).setView(MENDOZA_CENTER, 11);
+L.control.zoom({ position: "topright" }).addTo(map);
+L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+  attribution:
+    '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+  subdomains: "abcd",
+  maxZoom: 19,
+}).addTo(map);
+
+const overlay = L.layerGroup().addTo(map);
+
+const els = {
+  load: document.getElementById("btn-load"),
+  solve: document.getElementById("btn-solve"),
+  brk: document.getElementById("btn-break"),
+  status: document.getElementById("status"),
+  km: document.getElementById("metric-km"),
+  vehicles: document.getElementById("metric-vehicles"),
+  orphans: document.getElementById("metric-orphans"),
+  routes: document.getElementById("route-list"),
+  orphanList: document.getElementById("orphan-list"),
+  legend: document.getElementById("legend"),
+};
+
+function setStatus(text) {
+  els.status.textContent = text;
+}
+
+function vehicleColor(id) {
+  return VEHICLE_COLORS[id] || "#64748b";
+}
+
+function clock(minFromEight) {
+  const total = 8 * 60 + minFromEight;
+  const h = Math.floor(total / 60) % 24;
+  const m = Math.round(total % 60);
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+}
+
+async function api(path, options) {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  const data = await res.json();
+  if (!res.ok) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+function depotIcon() {
+  return L.divIcon({
+    className: "",
+    html: '<div class="depot-mark">CD</div>',
+    iconSize: [32, 32],
+    iconAnchor: [16, 16],
+    popupAnchor: [0, -16],
+  });
+}
+
+function stopIcon(color, label, infeasible) {
+  return L.divIcon({
+    className: "",
+    html: `<div class="stop-dot${infeasible ? " pulse" : ""}" style="background:${color}">${label}</div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    popupAnchor: [0, -14],
+  });
+}
+
+function stopAssignment(stopId) {
+  if (!state.solution) {
+    return null;
+  }
+  for (const route of state.solution.routes) {
+    if (route.stops.some((stop) => stop.id === stopId)) {
+      return route.vehicleId;
+    }
+  }
+  return null;
+}
+
+function infeasibleInfo(stopId) {
+  return state.breakdown?.infeasible?.find((item) => item.stopId === stopId) || null;
+}
+
+function polylineStyle(vehicleId) {
+  return {
+    color: vehicleColor(vehicleId),
+    weight: 4,
+    opacity: 0.85,
+    lineJoin: "round",
+  };
+}
+
+function routeWaypoints(depot, route) {
+  return [depot, ...route.stops.map((stop) => stop.location), depot];
+}
+
+function straightLatLngs(points) {
+  return points.map((point) => [point.lat, point.lng]);
+}
+
+function osrmUrl(points) {
+  const coordinates = points.map((point) => `${point.lng},${point.lat}`).join(";");
+  return `${OSRM_URL}/${coordinates}?overview=full&geometries=geojson`;
+}
+
+async function fetchOsrmLatLngs(points) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), OSRM_TIMEOUT_MS);
+  try {
+    const res = await fetch(osrmUrl(points), { signal: controller.signal });
+    if (!res.ok) {
+      throw new Error(`OSRM HTTP ${res.status}`);
+    }
+    const data = await res.json();
+    const coords = data.routes?.[0]?.geometry?.coordinates;
+    if (!Array.isArray(coords) || coords.length === 0) {
+      throw new Error("OSRM sin geometría");
+    }
+    return coords.map(([lng, lat]) => [lat, lng]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function latLngsForRoute(depot, route) {
+  const points = routeWaypoints(depot, route);
+  try {
+    return await fetchOsrmLatLngs(points);
+  } catch {
+    return straightLatLngs(points);
+  }
+}
+
+async function drawScenario() {
+  const drawId = ++state.drawGeneration;
+  overlay.clearLayers();
+  if (!state.scenario) {
+    return;
+  }
+
+  const { depot, depotName, stops } = state.scenario;
+  const bounds = [];
+
+  const depotMarker = L.marker([depot.lat, depot.lng], { icon: depotIcon(), zIndexOffset: 400 });
+  depotMarker.bindPopup(`<strong>${depotName}</strong><br/>Depósito`);
+  depotMarker.addTo(overlay);
+  bounds.push([depot.lat, depot.lng]);
+
+  for (const stop of stops) {
+    const fail = infeasibleInfo(stop.id);
+    const assigned = stopAssignment(stop.id);
+    const infeasible = Boolean(fail);
+    const color = infeasible ? "#dc2626" : assigned ? vehicleColor(assigned) : "#94a3b8";
+    const label = stop.id.replace(/^S0?/, "");
+
+    let popup = `<strong>${stop.id} · ${stop.name}</strong><br/>${stop.demandKg} kg<br/>Ventana ${clock(stop.timeWindow.startMin)}–${clock(stop.timeWindow.endMin)}`;
+    if (infeasible) {
+      popup += `<br/><span style="color:#fca5a5">${fail.reason === "Capacidad excedida" ? "Capacidad Excedida" : fail.reason}</span>`;
+    } else if (assigned) {
+      popup += `<br/>Asignada a ${assigned}`;
+    }
+
+    const marker = L.marker([stop.location.lat, stop.location.lng], {
+      icon: stopIcon(color, label, infeasible),
+      zIndexOffset: infeasible ? 500 : 200,
+    });
+    marker.bindPopup(popup);
+    marker.addTo(overlay);
+    bounds.push([stop.location.lat, stop.location.lng]);
+  }
+
+  if (bounds.length) {
+    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 13 });
+  }
+
+  if (!state.solution) {
+    return;
+  }
+
+  const activeRoutes = state.solution.routes.filter((route) => route.stops.length > 0);
+  const geometries = await Promise.all(
+    activeRoutes.map((route) => latLngsForRoute(depot, route))
+  );
+
+  if (drawId !== state.drawGeneration) {
+    return;
+  }
+
+  for (let i = 0; i < activeRoutes.length; i++) {
+    const route = activeRoutes[i];
+    const latlngs = geometries[i];
+    if (!route || !latlngs) {
+      continue;
+    }
+    L.polyline(latlngs, polylineStyle(route.vehicleId)).addTo(overlay);
+  }
+}
+
+function renderLegend() {
+  const vehicles = state.scenario?.vehicles || [];
+  const rows = [
+    `<li><span style="color:#f59e0b">■</span> Depósito</li>`,
+    `<li><span style="color:#94a3b8">●</span> Parada sin ruta</li>`,
+  ];
+  for (const vehicle of vehicles) {
+    rows.push(
+      `<li><span style="color:${vehicleColor(vehicle.id)}">●</span> ${vehicle.id} ${vehicle.name}</li>`
+    );
+  }
+  rows.push(`<li><span style="color:#dc2626">●</span> Infactible</li>`);
+  els.legend.innerHTML = rows.join("");
+}
+
+function renderMetrics() {
+  const solution = state.solution;
+  const infeasible = state.breakdown?.infeasible || [];
+  const unassigned = solution?.unassignedStops || [];
+
+  els.km.textContent = solution ? solution.totalDistanceKm.toFixed(1) : "—";
+  els.vehicles.textContent = solution
+    ? String(solution.routes.filter((route) => route.stops.length > 0).length)
+    : "—";
+  els.orphans.textContent = solution ? String(Math.max(unassigned.length, infeasible.length)) : "—";
+
+  if (!solution) {
+    els.routes.innerHTML =
+      '<p class="empty-hint">Cargá el escenario y ejecutá la optimización.</p>';
+  } else if (!solution.routes.length) {
+    els.routes.innerHTML = '<p class="empty-hint">Sin rutas activas.</p>';
+  } else {
+    els.routes.innerHTML = solution.routes
+      .map((route) => {
+        const vehicle = state.scenario?.vehicles?.find((item) => item.id === route.vehicleId);
+        const name = vehicle ? vehicle.name : route.vehicleId;
+        return `
+          <div class="rounded-lg border border-white/10 bg-ink-800 px-3 py-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2 text-sm font-medium">
+                <span class="inline-block h-2.5 w-2.5 rounded-full" style="background:${vehicleColor(route.vehicleId)}"></span>
+                ${route.vehicleId} ${name}
+              </span>
+              <span class="font-mono text-[11px] text-slate-400">${route.totalDistanceKm.toFixed(1)} km</span>
+            </div>
+            <p class="mt-1 font-mono text-[11px] text-slate-400">
+              ${route.stops.length} paradas · ${route.totalDemandKg} kg · ${route.totalTimeMin.toFixed(0)} min
+            </p>
+            <p class="mt-1 text-[11px] leading-snug text-slate-500">${route.stops.map((stop) => stop.id).join(" → ")}</p>
+          </div>`;
+      })
+      .join("");
+  }
+
+  const orphanRows = infeasible.length
+    ? infeasible
+    : unassigned.map((stop) => ({
+        stopId: stop.id,
+        name: stop.name,
+        demandKg: stop.demandKg,
+        reason: "Sin asignar",
+      }));
+
+  if (!orphanRows.length) {
+    els.orphanList.innerHTML = '<p class="empty-hint">Sin infactibles.</p>';
+    return;
+  }
+
+  els.orphanList.innerHTML = orphanRows
+    .map(
+      (item) => `
+        <div class="mt-2 rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2">
+          <p class="text-sm font-medium text-red-200">${item.stopId} · ${item.name}</p>
+          <p class="font-mono text-[11px] text-red-300/90">${item.demandKg} kg · ${item.reason}</p>
+        </div>`
+    )
+    .join("");
+}
+
+async function loadScenario() {
+  setStatus("Cargando escenario…");
+  const data = await api("/api/initial-data");
+  state.scenario = data;
+  state.solution = null;
+  state.breakdown = null;
+  els.solve.disabled = false;
+  els.brk.disabled = true;
+  renderLegend();
+  renderMetrics();
+  await drawScenario();
+  setStatus(`Escenario listo · ${data.stops.length} paradas · ${data.vehicles.length} vehículos`);
+}
+
+async function runSolve() {
+  if (!state.scenario) {
+    return;
+  }
+  els.solve.disabled = true;
+  setStatus("Optimizando (greedy + 2-opt)…");
+  try {
+    const data = await api("/api/solve", {
+      method: "POST",
+      body: JSON.stringify({
+        depot: state.scenario.depot,
+        stops: state.scenario.stops,
+        vehicles: state.scenario.vehicles,
+      }),
+    });
+    state.solution = data.solution;
+    state.breakdown = null;
+    els.brk.disabled = false;
+    renderMetrics();
+    setStatus("Trazando rutas sobre calles…");
+    await drawScenario();
+    const greedy = data.greedyTotalDistanceKm?.toFixed(1) ?? "—";
+    setStatus(
+      `Optimizado · greedy ${greedy} km → 2-opt ${data.solution.totalDistanceKm.toFixed(1)} km`
+    );
+  } catch (error) {
+    setStatus(`Error al optimizar: ${error.message}`);
+  } finally {
+    els.solve.disabled = false;
+  }
+}
+
+async function runBreakdown() {
+  if (!state.scenario || !state.solution) {
+    return;
+  }
+  els.brk.disabled = true;
+  setStatus("Simulando avería de V2…");
+  try {
+    const data = await api("/api/simulate-breakdown", {
+      method: "POST",
+      body: JSON.stringify({
+        solution: state.solution,
+        brokenVehicleId: "V2",
+        depot: state.scenario.depot,
+        vehicles: state.scenario.vehicles,
+      }),
+    });
+    state.solution = data.newSolution;
+    state.breakdown = data.breakdownReport;
+    renderMetrics();
+    setStatus("Re-trazando flota operativa sobre calles…");
+    await drawScenario();
+    const failed = data.breakdownReport.infeasible.length;
+    setStatus(
+      `V2 caído · ${data.breakdownReport.reassigned.length} reasignadas · ${failed} infactibles`
+    );
+  } catch (error) {
+    setStatus(`Error en incidente: ${error.message}`);
+    els.brk.disabled = false;
+  }
+}
+
+els.load.addEventListener("click", () => {
+  loadScenario().catch((error) => setStatus(error.message));
+});
+els.solve.addEventListener("click", () => {
+  runSolve();
+});
+els.brk.addEventListener("click", () => {
+  runBreakdown();
+});
+
+renderLegend();
+setStatus("Esperando escenario…");
