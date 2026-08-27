@@ -52,7 +52,7 @@ src/geo/                Haversine (km del motor)
 **Visualización geoespacial** — SPA en `public/` (HTML5, Tailwind por CDN, Leaflet):
 
 - Selector **Seleccionar escenario de prueba** en el panel: al cambiar, limpia el mapa, dibuja depósito y paradas, muestra la tarjeta del caso y resetea métricas.
-- Capa base: teselas OpenStreetMap vía CartoDB Positron.
+- Capa base: teselas OpenStreetMap estándar (tile.openstreetmap.org).
 - Depósito y paradas como marcadores; un color por vehículo.
 - Polilíneas por calle desde `https://router.project-osrm.org/route/v1/driving/{lng,lat;…}?overview=full&geometries=geojson`. Las coordenadas llegan como `[lng, lat]` y se invierten a `[lat, lng]` para Leaflet.
 - Si OSRM falla o tarda más de 8 s, esa ruta cae a una polilínea recta Haversine para que la UI no se trabe.
